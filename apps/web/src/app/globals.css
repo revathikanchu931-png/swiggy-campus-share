@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; --brand-orange-text: #B54708; --brand-focus-ring: #B54708; }
+.dark { color-scheme: dark; --brand-orange-text: #FDBA74; --brand-focus-ring: #FDBA74; }
+html { scroll-behavior: smooth; }
+body { background: #fffdfb; color: #282c3f; }
+::selection { background: #ffe0c7; }
+:focus-visible { outline: 3px solid var(--brand-focus-ring); outline-offset: 3px; }
+

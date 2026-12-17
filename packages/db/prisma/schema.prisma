@@ -1,0 +1,387 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Campus {
+  id        String    @id @default(cuid())
+  name      String
+  city      String
+  emailDomains Json
+  createdAt DateTime  @default(now())
+  hostels   Hostel[]
+  events    CampusEvent[]
+  users     User[]
+}
+
+model OtpChallenge {
+  email     String   @id
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  name      String
+  createdAt DateTime @default(now())
+  @@index([expiresAt])
+}
+
+model Hostel {
+  id             String   @id @default(cuid())
+  campusId       String
+  name           String
+  dropPointLabel String
+  dropPointLat   Float
+  dropPointLng   Float
+  gateCurfewTime String?
+  clusterKey     String?
+  createdAt      DateTime @default(now())
+  campus         Campus   @relation(fields: [campusId], references: [id])
+  users          User[]
+  menus          MessMenu[]
+  carts          SharedCart[]
+  events         CampusEvent[]
+  forecasts      ForecastSnapshot[]
+  orderHistory   OrderHistory[]
+  @@unique([campusId, name])
+  @@index([campusId])
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  campusId           String
+  hostelId           String?
+  restaurantId       String?
+  name               String
+  email              String   @unique
+  phone              String?  @unique
+  collegeEmail       String?
+  role               String   @default("STUDENT")
+  verified           Boolean  @default(false)
+  trustScore         Int      @default(50)
+  preferences        Json     @default(dbgenerated("'{}'"))
+  notificationPrefs  Json     @default(dbgenerated("'{}'"))
+  consentSignals     Boolean  @default(false)
+  consentVersion     String?
+  consentedAt        DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  campus             Campus   @relation(fields: [campusId], references: [id])
+  hostel             Hostel?  @relation(fields: [hostelId], references: [id])
+  hostedCarts        SharedCart[] @relation("CartHost")
+  cartItems          CartItem[]
+  participations     CartParticipant[]
+  votes              MessMenuVote[]
+  rewards            RewardLedger[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  fraudFlags         FraudFlag[]
+  @@index([campusId, role])
+  @@index([hostelId, verified])
+  @@index([role, restaurantId])
+}
+
+model Restaurant {
+  id              String   @id
+  name            String
+  cuisines        Json
+  rating          Float    @default(4.2)
+  etaMinutes      Int      @default(30)
+  minimumPaise    Int      @default(0)
+  serviceable     Boolean  @default(true)
+  capacityPerSlot Int      @default(100)
+  feeSchedule     Json     @default(dbgenerated("'{}'"))
+  createdAt       DateTime @default(now())
+  menuItems       MenuItem[]
+  carts           SharedCart[]
+  batches         Batch[]
+  prepSignals     PreprepSignal[]
+  orders          Order[]
+  @@index([serviceable, name])
+}
+
+model MenuItem {
+  id              String   @id
+  restaurantId    String
+  name            String
+  description     String   @default("")
+  pricePaise      Int
+  prepMinutes     Int      @default(15)
+  category        String
+  veg             Boolean  @default(false)
+  weightGrams     Int      @default(350)
+  available       Boolean  @default(true)
+  restaurant      Restaurant @relation(fields: [restaurantId], references: [id])
+  cartItems       CartItem[]
+  prepSignals     PreprepSignal[]
+  @@index([restaurantId, available])
+}
+
+model MessMenu {
+  id           String   @id @default(cuid())
+  hostelId     String
+  date         DateTime
+  mealType     String
+  items        Json
+  source       String
+  submittedBy  String?
+  status       String   @default("PENDING")
+  isDeleted    Boolean  @default(false)
+  consensus    Json     @default(dbgenerated("'{}'"))
+  createdAt    DateTime @default(now())
+  hostel       Hostel   @relation(fields: [hostelId], references: [id])
+  votes        MessMenuVote[]
+  @@index([hostelId, date, mealType, source])
+  @@index([hostelId, date, mealType])
+}
+
+model MessMenuVote {
+  id             String   @id @default(cuid())
+  userId         String
+  menuId         String
+  tasteRating    Int
+  accuracyVote   Boolean
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id])
+  menu           MessMenu @relation(fields: [menuId], references: [id])
+  @@unique([userId, menuId])
+  @@index([menuId, tasteRating])
+}
+
+model CampusEvent {
+  id                  String   @id @default(cuid())
+  campusId            String
+  hostelScope         String?
+  type                String
+  title               String
+  startsAt            DateTime
+  endsAt              DateTime
+  expectedParticipants Int     @default(0)
+  source              String
+  status              String   @default("PENDING")
+  submittedBy         String?
+  isDeleted           Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  campus              Campus   @relation(fields: [campusId], references: [id])
+  hostel              Hostel?  @relation(fields: [hostelScope], references: [id])
+  @@index([campusId, startsAt, endsAt])
+  @@index([hostelScope, startsAt])
+}
+
+model SharedCart {
+  id                String   @id @default(cuid())
+  hostelId          String
+  restaurantId      String
+  hostUserId        String
+  status            String   @default("DRAFT")
+  opensAt           DateTime?
+  closesAt          DateTime?
+  extendedAt        DateTime?
+  lockedAt          DateTime?
+  paymentDeadline   DateTime?
+  dropPoint         Json
+  minParticipants   Int      @default(2)
+  minSubtotalPaise  Int      @default(0)
+  feeSnapshot       Json     @default(dbgenerated("'{}'"))
+  version           Int      @default(0)
+  idempotencyKey    String?  @unique
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  hostel            Hostel   @relation(fields: [hostelId], references: [id])
+  restaurant        Restaurant @relation(fields: [restaurantId], references: [id])
+  host              User     @relation("CartHost", fields: [hostUserId], references: [id])
+  items             CartItem[]
+  participants      CartParticipant[]
+  batch             Batch?   @relation(fields: [batchId], references: [id])
+  batchId           String?
+  order             Order?
+  @@index([hostelId, status, closesAt])
+  @@index([restaurantId, status, closesAt])
+}
+
+model CartItem {
+  id          String   @id @default(cuid())
+  cartId      String
+  userId      String
+  menuItemId  String
+  qty         Int
+  notes       String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  cart        SharedCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  user        User       @relation(fields: [userId], references: [id])
+  menuItem    MenuItem   @relation(fields: [menuItemId], references: [id])
+  @@unique([cartId, userId, menuItemId, notes])
+  @@index([cartId, userId])
+}
+
+model CartParticipant {
+  id             String   @id @default(cuid())
+  cartId         String
+  userId         String
+  joinedAt       DateTime @default(now())
+  paymentStatus  String   @default("PENDING")
+  paymentRef     String?
+  rewardPointsRequested Int @default(0)
+  paidPaise      Int      @default(0)
+  cart           SharedCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  user           User       @relation(fields: [userId], references: [id])
+  @@unique([cartId, userId])
+  @@unique([paymentRef])
+  @@index([cartId, paymentStatus])
+}
+
+model Batch {
+  id             String   @id @default(cuid())
+  restaurantId   String
+  status         String   @default("PLANNED")
+  windowStart    DateTime
+  windowEnd      DateTime
+  dropZone       Json
+  riderRef       String?
+  idempotencyKey String   @unique
+  metrics        Json     @default(dbgenerated("'{}'"))
+  createdAt      DateTime @default(now())
+  restaurant     Restaurant @relation(fields: [restaurantId], references: [id])
+  carts          SharedCart[]
+  orders         Order[]
+  @@index([restaurantId, status, windowStart])
+}
+
+model PreprepSignal {
+  id             String   @id @default(cuid())
+  restaurantId   String
+  itemId         String
+  qty            Int
+  forecastWindow DateTime
+  confidence     Float
+  status         String   @default("ADVISORY")
+  actualQty      Int?
+  createdAt      DateTime @default(now())
+  restaurant     Restaurant @relation(fields: [restaurantId], references: [id])
+  item           MenuItem @relation(fields: [itemId], references: [id])
+  @@unique([restaurantId, itemId, forecastWindow])
+  @@index([restaurantId, forecastWindow, confidence])
+}
+
+model Order {
+  id              String   @id @default(cuid())
+  cartId          String   @unique
+  restaurantId    String
+  batchId         String?
+  mockSwiggyRef   String   @unique
+  status          String   @default("PLACED")
+  totalPaise      Int
+  placedAt        DateTime @default(now())
+  deliveredAt     DateTime?
+  timeline        Json     @default(dbgenerated("'[]'"))
+  idempotencyKey  String   @unique
+  restaurant      Restaurant @relation(fields: [restaurantId], references: [id])
+  cart            SharedCart @relation(fields: [cartId], references: [id])
+  batch           Batch?     @relation(fields: [batchId], references: [id])
+  @@index([status, placedAt])
+}
+
+model RewardLedger {
+  id              String   @id @default(cuid())
+  userId          String
+  type            String
+  points          Int
+  reason          String
+  refId           String?
+  idempotencyKey  String   @unique
+  createdAt       DateTime @default(now())
+  user            User     @relation(fields: [userId], references: [id])
+  @@index([userId, createdAt])
+}
+
+model RewardRule {
+  id             String   @id @default(cuid())
+  key            String   @unique
+  points         Int
+  dailyCap       Int
+  weeklyCap      Int
+  enabled        Boolean  @default(true)
+  updatedAt      DateTime @updatedAt
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String
+  title       String
+  body        String
+  readAt      DateTime?
+  dedupeKey   String?  @unique
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+  @@index([userId, readAt, createdAt])
+}
+
+model ForecastSnapshot {
+  id            String   @id @default(cuid())
+  hostelId      String
+  mealType      String
+  slotStart     DateTime
+  pointEstimate Int
+  lower80       Int
+  upper80       Int
+  confidence    Float
+  factors       Json
+  createdAt     DateTime @default(now())
+  hostel        Hostel   @relation(fields: [hostelId], references: [id])
+  @@unique([hostelId, mealType, slotStart])
+  @@index([hostelId, slotStart])
+}
+
+model OrderHistory {
+  id                     String   @id @default(cuid())
+  hostelId               String
+  mealType               String
+  slotStart              DateTime
+  orderCount             Int
+  averageOrderValuePaise Int
+  source                 String   @default("SYNTHETIC_SEED")
+  hostel                 Hostel   @relation(fields: [hostelId], references: [id])
+  @@unique([hostelId, mealType, slotStart])
+  @@index([hostelId, mealType, slotStart])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  entityType  String
+  entityId    String
+  action      String
+  fromState   String?
+  toState     String?
+  details     Json     @default(dbgenerated("'{}'"))
+  requestId   String?
+  createdAt   DateTime @default(now())
+  user        User?    @relation(fields: [userId], references: [id])
+  @@index([entityType, entityId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model FraudFlag {
+  id          String   @id @default(cuid())
+  userId      String?
+  entityType  String
+  entityId    String
+  reason      String
+  severity    String   @default("MEDIUM")
+  status      String   @default("OPEN")
+  createdAt   DateTime @default(now())
+  user        User?    @relation(fields: [userId], references: [id])
+  @@index([status, severity, createdAt])
+  @@index([userId, createdAt])
+}
+
+model OpsConfig {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
+}

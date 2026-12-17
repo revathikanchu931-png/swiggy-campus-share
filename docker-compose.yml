@@ -1,0 +1,25 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-file:/app/packages/db/prisma/dev.db}
+      JWT_SECRET: "${JWT_SECRET:?Set a random JWT_SECRET of at least 32 characters in .env}"
+      SWIGGY_MCP_MODE: ${SWIGGY_MCP_MODE:-mock}
+    volumes:
+      - campus_share_data:/app/packages/db/prisma
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_DB: campus_share
+      POSTGRES_USER: campus_share
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env for the Postgres profile}"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+volumes:
+  campus_share_data:
+  postgres_data:

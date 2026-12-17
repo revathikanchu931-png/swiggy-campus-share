@@ -1,0 +1,40 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Download, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
+import { AppShell } from "@/components/app-shell";
+import { Button, Card, FieldLabel, TextInput } from "@/components/ui";
+import { ErrorMessage, ErrorState, LoadingCards, PageHeader, SuccessMessage } from "@/components/page-ui";
+import { apiFetch } from "@/lib/client-api";
+
+interface Settings { consentSignals: boolean; preferences: { vegOnly: boolean; cuisines: string[]; quietHoursStart: string; quietHoursEnd: string }; notificationPrefs: { carts: boolean; orders: boolean; signals: boolean; dailyNudgeCap: number } }
+
+function SettingsContent() {
+  const router = useRouter();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const load = useCallback(() => { setLoading(true); setError(""); apiFetch<Settings>("/api/v1/me/settings").then((value) => setSettings({ ...value, preferences: { vegOnly: value.preferences.vegOnly ?? false, cuisines: value.preferences.cuisines ?? [], quietHoursStart: value.preferences.quietHoursStart ?? "22:00", quietHoursEnd: value.preferences.quietHoursEnd ?? "08:00" }, notificationPrefs: { carts: value.notificationPrefs.carts ?? true, orders: value.notificationPrefs.orders ?? true, signals: value.notificationPrefs.signals ?? false, dailyNudgeCap: value.notificationPrefs.dailyNudgeCap ?? 2 } })).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load your settings")).finally(() => setLoading(false)); }, []);
+  useEffect(() => { load(); }, [load]);
+  const save = async (): Promise<void> => { if (!settings) return; setBusy(true); setError(""); setMessage(""); try { const saved = await apiFetch<Settings>("/api/v1/me/settings", { method: "PATCH", body: JSON.stringify(settings) }); setSettings({ ...settings, ...saved }); setMessage("Your privacy and notification settings have been saved."); } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save settings"); } finally { setBusy(false); } };
+  const exportData = async (): Promise<void> => { setBusy(true); setError(""); try { const data = await apiFetch<unknown>("/api/v1/me/export"); const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })); const link = document.createElement("a"); link.href = url; link.download = "campus-share-data-export.json"; link.click(); URL.revokeObjectURL(url); setMessage("Your data export has been prepared and downloaded."); } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not export your data"); } finally { setBusy(false); } };
+  const eraseData = async (): Promise<void> => { if (!window.confirm("Delete your Campus Share data? Your account will be anonymized and you will be signed out.")) return; setBusy(true); setError(""); try { await apiFetch("/api/v1/me/delete", { method: "POST", body: JSON.stringify({ confirm: true }) }); router.replace("/"); } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not complete the data deletion request"); setBusy(false); } };
+
+  if (loading && !settings) return <LoadingCards count={2} />;
+  if (error && !settings) return <ErrorState message={error} retry={load} />;
+  if (!settings) return null;
+  const updatePreferences = (patch: Partial<Settings["preferences"]>): void => setSettings((current) => current ? { ...current, preferences: { ...current.preferences, ...patch } } : current);
+  const updateNotifications = (patch: Partial<Settings["notificationPrefs"]>): void => setSettings((current) => current ? { ...current, notificationPrefs: { ...current.notificationPrefs, ...patch } } : current);
+  return <div><PageHeader eyebrow="Your account, your controls" title="Privacy & settings" description="Choose what you share with the campus community and how often the app can nudge you. Consent can be withdrawn at any time." />
+    {message && <div className="mb-4"><SuccessMessage>{message}</SuccessMessage></div>}{error && <div className="mb-4"><ErrorMessage>{error}</ErrorMessage></div>}
+    <div className="grid gap-5 lg:grid-cols-2"><Card><div className="flex items-center gap-2"><ShieldCheck size={19} className="text-brand-orange" /><h2 className="text-lg font-extrabold">Campus signal consent</h2></div><p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Opt in to submit hostel menus and campus events, or verify other students’ signals. Precise location is not collected.</p><label className="mt-5 flex items-start gap-3 rounded-2xl bg-stone-50 p-4 dark:bg-slate-800"><input type="checkbox" checked={settings.consentSignals} onChange={(event) => setSettings({ ...settings, consentSignals: event.target.checked })} className="mt-1 h-4 w-4 accent-[#FC8019]" /><span><b className="block">Allow campus signal participation</b><span className="mt-1 block text-xs leading-5 text-slate-500">Approved signals may earn points under the published reward rules. You can turn this off whenever you want.</span></span></label></Card>
+      <Card><div className="flex items-center gap-2"><SlidersHorizontal size={19} className="text-brand-orange" /><h2 className="text-lg font-extrabold">Notifications & preferences</h2></div><div className="mt-5 space-y-3">{([["carts", "Shared-cart updates"], ["orders", "Order tracking updates"], ["signals", "Demand nudges"]] as const).map(([key, label]) => <label key={key} className="flex items-center justify-between gap-3 text-sm font-semibold"><span>{label}</span><input type="checkbox" checked={settings.notificationPrefs[key]} onChange={(event) => updateNotifications({ [key]: event.target.checked })} className="h-4 w-4 accent-[#FC8019]" /></label>)}<div><FieldLabel htmlFor="nudge-cap">Maximum demand nudges per day</FieldLabel><TextInput id="nudge-cap" type="number" min={0} max={5} value={settings.notificationPrefs.dailyNudgeCap} onChange={(event) => updateNotifications({ dailyNudgeCap: Number(event.target.value) })} /></div><div className="grid grid-cols-2 gap-3"><div><FieldLabel htmlFor="quiet-start">Quiet hours start</FieldLabel><TextInput id="quiet-start" type="time" value={settings.preferences.quietHoursStart} onChange={(event) => updatePreferences({ quietHoursStart: event.target.value })} /></div><div><FieldLabel htmlFor="quiet-end">Quiet hours end</FieldLabel><TextInput id="quiet-end" type="time" value={settings.preferences.quietHoursEnd} onChange={(event) => updatePreferences({ quietHoursEnd: event.target.value })} /></div></div><label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={settings.preferences.vegOnly} onChange={(event) => updatePreferences({ vegOnly: event.target.checked })} className="h-4 w-4 accent-[#FC8019]" />Prefer vegetarian options</label></div><Button className="mt-5" onClick={() => void save()} disabled={busy}>Save settings</Button></Card></div>
+    <Card className="mt-5"><h2 className="text-lg font-extrabold">Your data</h2><p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Download a copy of your profile, campus signals, reward ledger, and cart participation. You can also request anonymization of your account data.</p><div className="mt-5 flex flex-wrap gap-3"><Button variant="secondary" disabled={busy} onClick={() => void exportData()}><Download size={16} />Export my data</Button><Button variant="danger" disabled={busy} onClick={() => void eraseData()}><Trash2 size={16} />Delete my data</Button></div><p className="mt-4 text-xs leading-5 text-slate-500">Design intent follows data minimization and consent principles described in the privacy documentation. This prototype is not a legal compliance determination.</p></Card>
+  </div>;
+}
+
+export default function SettingsPage() { return <AppShell><SettingsContent /></AppShell>; }
+

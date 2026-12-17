@@ -1,0 +1,35 @@
+{
+  "name": "swiggy-campus-share",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "engines": { "node": ">=20.10" },
+  "scripts": {
+    "dev": "pnpm --filter @campus-share/web dev",
+    "build": "pnpm --filter @campus-share/web build",
+    "audit:lighthouse": "node scripts/audit-lighthouse.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --coverage",
+    "test:watch": "vitest",
+    "e2e": "cross-env DATABASE_URL=file:./dev.db pnpm --filter @campus-share/db db:setup && node scripts/prepare-e2e-db.mjs && cross-env PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers DATABASE_URL=file:./e2e.db pnpm --filter @campus-share/db db:reset && cross-env PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers DATABASE_URL=file:./e2e.db playwright test",
+    "e2e:install": "cross-env PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright install chromium",
+    "db:setup": "pnpm --filter @campus-share/db db:setup",
+    "db:reset": "pnpm --filter @campus-share/db db:reset",
+    "db:generate": "pnpm --filter @campus-share/db prisma:generate",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@playwright/test": "^1.49.1",
+    "@vitest/coverage-v8": "^2.1.8",
+    "cross-env": "^7.0.3",
+    "eslint": "^9.17.0",
+    "eslint-config-next": "^14.2.21",
+    "fast-check": "^3.23.2",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^2.1.8"
+  }
+}
+
